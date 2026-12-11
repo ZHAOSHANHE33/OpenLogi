@@ -1,0 +1,35 @@
+name: Build G502 LIGHTSPEED minimal (CLI + agent)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Verify G502 LIGHTSPEED layout tests
+        run: cargo test -p openlogi-core g502_lightspeed
+
+      - name: Build CLI + background agent only
+        run: cargo build --release -p openlogi -p openlogi-agent
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: openlogi-g502-lightspeed-windows-x64
+          path: |
+            target/release/openlogi.exe
+            target/release/openlogi-agent.exe
+          if-no-files-found: error
