@@ -5,7 +5,6 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::Args;
-use openlogi_camera::Camera;
 use openlogi_core::device::{
     BatteryInfo, DeviceInventory, DeviceModelInfo, PairedDevice, StandaloneDevice,
 };
@@ -20,8 +19,7 @@ pub struct ListArgs {}
 /// from the failure status a real enumeration error produces.
 const NOTHING_FOUND: u8 = 2;
 
-/// Print every connected receiver, paired device, standalone raw-HID device
-/// and Logitech webcam.
+/// Print every connected receiver, paired device and standalone raw-HID device.
 ///
 /// Reads the running agent's inventory when one is reachable — the agent is
 /// the process that actually holds device permissions, so its answer is the
@@ -30,9 +28,8 @@ const NOTHING_FOUND: u8 = 2;
 /// agent responds; the provenance goes to stderr so scripts keep parsing
 /// stdout.
 ///
-/// Returns the `NOTHING_FOUND` status when no HID++ device, standalone device
-/// or webcam is present, so scripts can tell "no hardware" apart from a failed
-/// enumeration.
+/// Returns the `NOTHING_FOUND` status when no HID++ or standalone device is
+/// present, so scripts can tell "no hardware" apart from a failed enumeration.
 pub async fn run(_args: ListArgs) -> Result<ExitCode> {
     let mut standalone_error = None;
     let (inventories, standalone, agent_status) = if let Some(snapshot) = agent_snapshot().await {
@@ -58,14 +55,13 @@ pub async fn run(_args: ListArgs) -> Result<ExitCode> {
         };
         (inventories, standalone, None)
     };
-    let cameras = openlogi_camera::enumerate_cameras();
 
-    if inventories.is_empty() && standalone.is_empty() && cameras.is_empty() {
+    if inventories.is_empty() && standalone.is_empty() {
         // An empty list after a failed scan is a failure, not "no hardware".
         if let Some(error) = standalone_error {
             return Err(error).context("failed to enumerate standalone HID devices");
         }
-        println!("No Logitech HID++ devices or webcams found.");
+        println!("No Logitech HID++ devices found.");
         let hid_only = hid_only_products().await;
         if !hid_only.is_empty() {
             println!();
@@ -88,13 +84,6 @@ pub async fn run(_args: ListArgs) -> Result<ExitCode> {
             println!();
         }
         print_standalone(&standalone);
-    }
-
-    if !cameras.is_empty() {
-        if !inventories.is_empty() || !standalone.is_empty() {
-            println!();
-        }
-        print_cameras(&cameras);
     }
 
     Ok(ExitCode::SUCCESS)
@@ -262,42 +251,6 @@ impl fmt::Display for StandaloneDisplay<'_> {
     }
 }
 
-fn print_cameras(cameras: &[Camera]) {
-    println!("Cameras ({} Logitech UVC)", cameras.len());
-    let last = cameras.len() - 1;
-    for (i, cam) in cameras.iter().enumerate() {
-        let prefix = if i == last { "  └─" } else { "  ├─" };
-        println!(
-            "{prefix} ● {} (camera, vid={:04x} pid={:04x}{caps}, id={})",
-            cam.name,
-            cam.vendor_id,
-            cam.product_id,
-            cam.unique_id,
-            caps = CameraCapabilitiesDisplay {
-                resolution: cam.max_resolution,
-                fps: cam.max_fps,
-            },
-        );
-    }
-}
-
-struct CameraCapabilitiesDisplay {
-    resolution: Option<(u32, u32)>,
-    fps: Option<u32>,
-}
-
-impl fmt::Display for CameraCapabilitiesDisplay {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match (self.resolution, self.fps) {
-            (Some((width, height)), Some(fps)) => {
-                write!(f, ", up to {width}x{height}@{fps}")
-            }
-            (Some((width, height)), None) => write!(f, ", up to {width}x{height}"),
-            _ => Ok(()),
-        }
-    }
-}
-
 fn print_inventory(inv: &DeviceInventory) {
     let uid = inv.receiver.unique_id.as_deref().unwrap_or("—");
     println!(
@@ -436,8 +389,8 @@ mod format_tests {
     };
 
     use super::{
-        BatteryDisplay, CameraCapabilitiesDisplay, DeviceModelDisplay, HidOnlyDisplay,
-        HidOnlyProduct, PairedDevice, PairedDeviceDisplay, StandaloneDisplay,
+        BatteryDisplay, DeviceModelDisplay, HidOnlyDisplay, HidOnlyProduct, PairedDevice,
+        PairedDeviceDisplay, StandaloneDisplay,
     };
 
     #[test]
@@ -554,34 +507,6 @@ mod format_tests {
         assert_eq!(
             BatteryDisplay(&b).to_string(),
             "battery=10% critical (chargingslow)"
-        );
-    }
-
-    #[test]
-    fn camera_capabilities_include_resolution_and_optional_fps() {
-        assert_eq!(
-            CameraCapabilitiesDisplay {
-                resolution: Some((1920, 1080)),
-                fps: Some(60),
-            }
-            .to_string(),
-            ", up to 1920x1080@60"
-        );
-        assert_eq!(
-            CameraCapabilitiesDisplay {
-                resolution: Some((1920, 1080)),
-                fps: None,
-            }
-            .to_string(),
-            ", up to 1920x1080"
-        );
-        assert_eq!(
-            CameraCapabilitiesDisplay {
-                resolution: None,
-                fps: Some(60),
-            }
-            .to_string(),
-            ""
         );
     }
 
