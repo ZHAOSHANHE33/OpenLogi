@@ -28,7 +28,7 @@ jobs:
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: openlogi-g502-lightspeed-windows-x64
+          name: openlogi-g502-lightspeed-stripped-windows-x64
           path: |
             target/release/openlogi.exe
             target/release/openlogi-agent.exe
